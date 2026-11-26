@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Demy CMS Admin</title>
+    <style>
+      body { font-family: Arial, sans-serif; margin: 0; background: #f3f7ff; color: #12233a; }
+      .wrap { max-width: 1200px; margin: 40px auto; padding: 24px; }
+      h1 { margin-bottom: 20px; }
+      .grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; }
+      .panel { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 16px 28px rgba(10, 25, 48, 0.08); }
+      textarea, input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #d9e5f7; margin-top: 8px; margin-bottom: 16px; }
+      button { background: #1c7ae5; color: #fff; border: none; padding: 12px 18px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+      .small { font-size: 0.85rem; color: #456; }
+      .result { margin-top: 12px; font-weight: 600; }
+      .history-panel { margin-top: 24px; }
+      table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+      th, td { text-align: left; vertical-align: top; padding: 12px 10px; border-bottom: 1px solid #e7eefb; font-size: 0.92rem; }
+      th { background: #edf3ff; color: #1a3557; }
+      .muted { color: #576b84; }
+      .message-cell { max-width: 280px; white-space: pre-wrap; }
+      @media (max-width: 900px) {
+        .grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Demy CMS Admin</h1>
+      <div class="grid">
+        <div class="panel">
+          <p class="small">Update company and content data for the website.</p>
+          <label>
+            Company Name
+            <input id="companyName" type="text" value="Demy Software Solutions" />
+          </label>
+          <label>
+            Phone
+            <input id="companyPhone" type="text" value="+91 98765 43210" />
+          </label>
+          <label>
+            Email
+            <input id="companyEmail" type="email" value="info@demysoftwaresolutions.com" />
+          </label>
+          <label>
+            WhatsApp Number
+            <input id="companyWhatsApp" type="text" value="919876543210" />
+          </label>
+          <label>
+            Services JSON
+            <textarea id="servicesData" rows="8">[{"title":"Custom Software Development","description":"Tailored digital products for business growth."},{"title":"Web Application Development","description":"Modern and scalable web platforms."},{"title":"Cloud Solutions and AWS Services","description":"Scalable cloud infrastructure and migration support."}]</textarea>
+          </label>
+          <label>
+            Projects JSON
+            <textarea id="projectsData" rows="8">[{"title":"Digital Banking Platform","description":"A secure and scalable digital banking solution.","technologies":["Java","Spring Boot","AWS"]}]</textarea>
+          </label>
+          <button id="saveButton">Save Content</button>
+          <div id="result" class="result"></div>
+        </div>
+
+        <div class="panel history-panel">
+          <p class="small">Submitted enquiry history</p>
+          <div id="enquiriesStatus" class="muted">Loading enquiries...</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Company</th>
+                <th>Message</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody id="enquiriesTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      async function loadData() {
+        try {
+          const response = await fetch('/api/site');
+          const data = await response.json();
+          document.getElementById('companyName').value = data.company?.name || 'Demy Software Solutions';
+          document.getElementById('companyPhone').value = data.company?.phone || '+91 98765 43210';
+          document.getElementById('companyEmail').value = data.company?.email || 'info@demysoftwaresolutions.com';
+          document.getElementById('companyWhatsApp').value = data.company?.whatsapp || '919876543210';
+          document.getElementById('servicesData').value = JSON.stringify(data.services || [], null, 2);
+          document.getElementById('projectsData').value = JSON.stringify(data.projects || [], null, 2);
+        } catch (error) {
+          console.error('Load data failed', error);
+        }
+      }
+
+      async function loadEnquiries() {
+        const tableBody = document.getElementById('enquiriesTableBody');
+        const status = document.getElementById('enquiriesStatus');
+
+        try {
+          const response = await fetch('/api/admin/enquiries');
+          const rawText = await response.text();
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${rawText.slice(0, 200)}`);
+          }
+
+          let data;
+          try {
+            data = JSON.parse(rawText);
+          } catch (parseError) {
+            throw new Error(`Server returned non-JSON data: ${rawText.slice(0, 200)}`);
+          }
+
+          if (!Array.isArray(data) || data.length === 0) {
+            status.textContent = 'No enquiries yet.';
+            tableBody.innerHTML = '';
+            return;
+          }
+
+          status.textContent = '';
+          tableBody.innerHTML = data.map(item => `
+            <tr>
+              <td>${(item.name || 'N/A').replace(/</g, '&lt;')}</td>
+              <td>${(item.email || 'N/A').replace(/</g, '&lt;')}</td>
+              <td>${(item.company || 'N/A').replace(/</g, '&lt;')}</td>
+              <td class="message-cell">${(item.message || '').replace(/</g, '&lt;')}</td>
+              <td>${item.createdAt ? new Date(item.createdAt).toLocaleString() : 'N/A'}</td>
+            </tr>
+          `).join('');
+        } catch (error) {
+          status.textContent = 'Unable to load enquiries. Please start the backend server and refresh.';
+          console.error('Enquiries load failed:', error);
+        }
+      }
+
+      document.getElementById('saveButton').addEventListener('click', async () => {
+        const payload = {
+          company: {
+            name: document.getElementById('companyName').value,
+            phone: document.getElementById('companyPhone').value,
+            email: document.getElementById('companyEmail').value,
+            whatsapp: document.getElementById('companyWhatsApp').value,
+          },
+          services: JSON.parse(document.getElementById('servicesData').value || '[]'),
+          projects: JSON.parse(document.getElementById('projectsData').value || '[]'),
+        };
+
+        const result = document.getElementById('result');
+        try {
+          const response = await fetch('/api/site', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await response.json();
+          result.textContent = data.message || 'Saved successfully.';
+          result.style.color = '#0d7d33';
+        } catch (error) {
+          result.textContent = 'Save failed. Please try again.';
+          result.style.color = '#b42318';
+        }
+      });
+
+      loadData();
+      loadEnquiries();
+    </script>
+  </body>
+</html>
